@@ -8,17 +8,24 @@ import { TotalCosts } from '../cost';
  * @returns formatted message
  */
 function formatServiceBreakdown(costs: TotalCosts): string {
-  const serviceCosts = costs.totalsByService;
+  // Break down by the SAME period as the headline "Total Last 7 Days" so the
+  // per-service lines sum to that number. Previously this used `yesterday`,
+  // which never matched the last-7-days total the reader sees above.
+  const serviceCosts = costs.totalsByService.last7Days;
 
-  const sortedServices = Object.keys(serviceCosts.yesterday)
-    .filter((service) => serviceCosts.yesterday[service] > 0)
-    .sort((a, b) => serviceCosts.yesterday[b] - serviceCosts.yesterday[a]);
+  const sortedServices = Object.keys(serviceCosts)
+    .filter((service) => serviceCosts[service] > 0)
+    .sort((a, b) => serviceCosts[b] - serviceCosts[a]);
 
-  const serviceCostsYesterday = sortedServices.map((service) => {
-    return `> ${service}: \`$${serviceCosts.yesterday[service].toFixed(2)}\``;
+  const lines = sortedServices.map((service) => {
+    return `> ${service}: \`$${serviceCosts[service].toFixed(2)}\``;
   });
 
-  return serviceCostsYesterday.join('\n');
+  // Closing total so the breakdown visibly sums (equals Total Last 7 Days).
+  const total = sortedServices.reduce((sum, service) => sum + serviceCosts[service], 0);
+  lines.push(`> *Total: \`$${total.toFixed(2)}\`*`);
+
+  return lines.join('\n');
 }
 
 export async function notifySlack(
@@ -31,13 +38,6 @@ export async function notifySlack(
   const channel = slackChannel;
 
   const totals = costs.totals;
-  const serviceCosts = costs.totalsByService;
-
-  let serviceCostsYesterday = [];
-  Object.keys(serviceCosts.yesterday).forEach((service) => {
-    serviceCosts.yesterday[service].toFixed(2);
-    serviceCostsYesterday.push(`${service}: $${serviceCosts.yesterday[service].toFixed(2)}`);
-  });
 
   const summary = `> *Account: ${accountAlias}*
 
@@ -49,7 +49,7 @@ export async function notifySlack(
 `;
 
   const breakdown = `
-> *Breakdown by Service:*
+> *Breakdown by Service (last 7 days):*
 ${formatServiceBreakdown(costs)}
 `;
 
